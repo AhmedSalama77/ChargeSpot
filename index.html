@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChargeSpot | EV Charging Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module">
+        import("./app.js").catch(error => {
+            console.error("ChargeSpot startup failed", error);
+            const status = document.getElementById("auth-status");
+            status.classList.add("error");
+            status.textContent = "ChargeSpot could not start. Keep all files from public/ beside index.html, then reload. Check the browser console for the error.";
+        });
+    </script>
+</head>
+<body>
+    <main id="login-screen" class="auth-card">
+        <h1>ChargeSpot</h1>
+        <p id="auth-status" class="notice" role="status">Connecting to ChargeSpot…</p>
+
+        <form id="login-form" hidden>
+            <h2>Log in</h2>
+            <label>Email <input id="login-email" type="email" autocomplete="email" required></label>
+            <label>Password <input id="login-password" type="password" autocomplete="current-password" required></label>
+            <button type="submit">Log In</button>
+            <button type="button" id="show-signup" class="secondary">Create an account</button>
+        </form>
+
+        <form id="signup-form" hidden>
+            <h2>Create an account</h2>
+            <label>Email <input id="signup-email" type="email" autocomplete="email" required></label>
+            <label>Password <input id="signup-password" type="password" minlength="6" autocomplete="new-password" required></label>
+            <label>License plate <input id="signup-plate" maxlength="24" placeholder="1234 ABC"></label>
+            <label>Connector <select id="signup-connector"></select></label>
+            <label>Battery capacity (kWh) <input id="signup-battery" type="number" min="0" max="300" step="0.1"></label>
+            <label class="check-field"><input id="signup-payment" type="checkbox"> Save demo payment preference</label>
+            <button type="submit">Create Account</button>
+            <button type="button" id="show-login" class="secondary">Back to Log In</button>
+        </form>
+    </main>
+
+    <div id="driver-screen" class="layout" hidden>
+        <aside class="sidebar">
+            <a class="brand" href="#stations">ChargeSpot</a>
+            <nav aria-label="Driver navigation">
+                <a href="#stations">Live Map</a>
+                <a href="#my-bookings">My Bookings</a>
+                <a href="#profile">My Profile</a>
+                <a id="dashboard-link" href="admin.html" hidden>Admin Dashboard</a>
+            </nav>
+            <button type="button" id="logout-btn-public" class="secondary">Log Out</button>
+        </aside>
+
+        <main class="main-content">
+            <header class="page-header">
+                <h1 tabindex="-1">EV Charging Map</h1>
+                <span class="zone">Riyadh time · UTC+3</span>
+            </header>
+
+            <p id="app-status" class="notice" role="status"></p>
+
+            <section id="stations" class="panel" data-driver-view aria-labelledby="stations-heading">
+                <div class="section-heading">
+                    <h2 id="stations-heading">Find a station</h2>
+                    <button type="button" id="find-nearest-btn">Find Nearest Station</button>
+                </div>
+
+                <div class="filter-grid">
+                    <label>Connector
+                        <select id="filter-connector">
+                            <option value="">All connectors</option>
+                        </select>
+                    </label>
+                    <label>Current status
+                        <select id="filter-status">
+                            <option value="">All statuses</option>
+                            <option>Available</option>
+                            <option>Reserved</option>
+                            <option>Occupied</option>
+                            <option>Out of Service</option>
+                        </select>
+                    </label>
+                    <label>Maximum price
+                        <select id="filter-price">
+                            <option value="">Any price</option>
+                            <option value="1">1.00 SAR/kWh</option>
+                            <option value="1.5">1.50 SAR/kWh</option>
+                            <option value="2">2.00 SAR/kWh</option>
+                        </select>
+                    </label>
+                    <label>Distance
+                        <select id="filter-distance" disabled>
+                            <option value="">Any distance</option>
+                            <option value="5">Within 5 km</option>
+                            <option value="10">Within 10 km</option>
+                            <option value="25">Within 25 km</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div id="map" aria-label="Station map"></div>
+                <div id="station-list" class="item-grid"></div>
+            </section>
+
+            <section id="my-bookings" class="panel" data-driver-view hidden aria-labelledby="bookings-heading">
+                <div class="section-heading">
+                    <h2 id="bookings-heading">Upcoming and active</h2>
+                </div>
+                <p id="booking-feedback" class="notice" role="status"></p>
+                <div id="booking-list" class="item-grid"></div>
+                <h3 class="subheading">Charging history</h3>
+                <div id="booking-history" class="item-grid"></div>
+            </section>
+
+            <section id="profile" class="panel" data-driver-view hidden aria-labelledby="profile-heading">
+                <div class="section-heading">
+                    <h2 id="profile-heading">Driver details</h2>
+                </div>
+                <form id="profile-form" class="profile-form">
+                    <p id="profile-email"></p>
+                    <label>License plate <input id="profile-plate" maxlength="24"></label>
+                    <label>Connector <select id="profile-connector"></select></label>
+                    <label>Battery capacity (kWh) <input id="profile-battery" type="number" min="0" max="300" step="0.1"></label>
+                    <label class="check-field"><input id="profile-payment" type="checkbox"> Save demo payment preference</label>
+                    <button type="submit">Save Profile</button>
+                    <p id="profile-status" class="notice" role="status"></p>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    <dialog id="reservation-modal" aria-labelledby="reservation-heading">
+        <form id="reservation-form" class="dialog-form">
+            <header class="section-heading">
+                <h2 id="reservation-heading">Reserve a charger</h2>
+                <button type="button" class="secondary" id="close-reservation" aria-label="Close reservation form">Close</button>
+            </header>
+            <p id="reservation-station" class="muted"></p>
+            <label>Charger <select id="charger-select" required></select></label>
+            <label>Day <input id="reserve-day" type="date" required></label>
+            <label>Duration
+                <select id="reserve-duration" required>
+                    <option value="">Choose a duration</option>
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="60">1 hour</option>
+                </select>
+            </label>
+            <label>Start time (Riyadh) <select id="reserve-time" required disabled></select></label>
+            <p id="reservation-note" class="muted" aria-live="polite"></p>
+            <p id="reservation-error" class="notice error" role="alert"></p>
+            <button id="confirm-reservation" type="submit" disabled>Book Slot</button>
+            <small class="muted">Check in within 5 minutes of your start time. Charging and payment are simulated.</small>
+        </form>
+    </dialog>
+
+    <script>
+    (() => {
+        const driver = document.getElementById("driver-screen");
+        const heading = driver.querySelector(".page-header h1");
+        const zone = driver.querySelector(".page-header .zone");
+        const status = document.getElementById("app-status");
+        const links = driver.querySelectorAll('nav a[href^="#"]');
+        const panels = driver.querySelectorAll("[data-driver-view]");
+        const titles = {
+            stations: "EV Charging Map",
+            "my-bookings": "My Bookings",
+            profile: "My Profile"
+        };
+
+        function showView(event) {
+            const route = location.hash.slice(1);
+            const view = Object.hasOwn(titles, route) ? route : "stations";
+
+            for (const panel of panels) panel.hidden = panel.id !== view;
+            heading.textContent = titles[view];
+            document.title = "ChargeSpot | " + titles[view];
+            zone.hidden = view === "profile";
+
+            for (const link of links) {
+                const active = link.hash === "#" + view;
+                if (active) link.setAttribute("aria-current", "page");
+                else link.removeAttribute("aria-current");
+                link.style.backgroundColor = active ? "var(--accent)" : "";
+                link.style.color = active ? "var(--ink)" : "";
+            }
+
+            if (event && !driver.hidden) {
+                status.textContent = "";
+                heading.focus({ preventScroll: true });
+                requestAnimationFrame(() => {
+                    window.scrollTo(0, 0);
+                    if (view === "stations") window.dispatchEvent(new Event("resize"));
+                });
+            }
+        }
+
+        window.addEventListener("hashchange", showView);
+        showView();
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChargeSpot | Overview &amp; Reports</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script type="module">
+        import("./admin.js").catch(error => {
+            console.error("ChargeSpot startup failed", error);
+            const status = document.getElementById("admin-gate");
+            status.classList.add("error");
+            status.textContent = "ChargeSpot could not start. Keep all files from public/ beside admin.html, then reload. Check the browser console for the error.";
+        });
+    </script>
+</head>
+<body>
+    <p id="admin-gate" class="auth-card" role="status">Checking administrator access…</p>
+    <div id="admin-layout" class="layout" hidden>
+        <aside class="sidebar">
+            <a class="brand" href="#overview">ChargeSpot</a>
+            <nav aria-label="Administrator navigation">
+                <a href="#overview">Overview &amp; Reports</a>
+                <a href="#manage-stations">Station Management</a>
+                <a href="#manage-users">User Management</a>
+                <a id="view-map" href="index.html?view=map">Live Map</a>
+            </nav>
+            <button type="button" id="logout-btn" class="secondary">Log Out</button>
+        </aside>
+
+        <main class="main-content">
+            <header id="overview" class="page-header">
+                <h1 tabindex="-1">Overview &amp; Reports</h1>
+                <span id="admin-email" class="zone"></span>
+            </header>
+            <p id="admin-status" class="notice" role="status"></p>
+
+            <section class="summary-grid" data-admin-view="overview" aria-label="System overview">
+                <div class="stat accent"><h2>Active stations</h2><strong id="total-stations-display">—</strong></div>
+                <div class="stat"><h2>Driver accounts</h2><strong id="total-users-display">—</strong></div>
+                <div class="stat"><h2>Sessions today</h2><strong id="today-sessions-display">—</strong></div>
+                <div class="stat"><h2>Simulated revenue today</h2><strong id="today-revenue-display">—</strong></div>
+                <div class="stat"><h2>All-time sessions</h2><strong id="total-sessions-display">—</strong></div>
+                <div class="stat"><h2>Charger occupancy now</h2><strong id="occupancy-display">—</strong></div>
+            </section>
+
+            <section id="reports" class="panel" data-admin-view="overview" aria-labelledby="reports-heading">
+                <div class="section-heading">
+                    <h2 id="reports-heading">Usage &amp; Revenue</h2>
+                    <div class="actions">
+                        <label>Report period
+                            <select id="report-period">
+                                <option value="day">Today</option>
+                                <option value="week">Last 7 days</option>
+                                <option value="month">This month</option>
+                            </select>
+                        </label>
+                        <button type="button" id="download-report" class="secondary" disabled>Export CSV</button>
+                    </div>
+                </div>
+                <p id="report-range" class="muted"></p>
+                <div class="table-wrap">
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Day (Riyadh)</th>
+                                <th scope="col">Bookings</th>
+                                <th scope="col">Cancelled</th>
+                                <th scope="col">No-shows</th>
+                                <th scope="col">Completed</th>
+                                <th scope="col">Revenue (SAR)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trend-report"></tbody>
+                    </table>
+                </div>
+
+                <h3 class="subheading">Station utilization</h3>
+                <div class="table-wrap">
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Station</th>
+                                <th scope="col">Sessions</th>
+                                <th scope="col">Charging minutes</th>
+                                <th scope="col">Utilization</th>
+                                <th scope="col">Revenue (SAR)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="station-report"></tbody>
+                    </table>
+                </div>
+                <p class="muted">Utilization uses recorded charging minutes and current installed port capacity. Historical session counters contribute only to the all-time total.</p>
+            </section>
+
+            <section id="manage-stations" class="panel" data-admin-view="manage-stations" hidden aria-labelledby="manage-stations-heading">
+                <div class="section-heading">
+                    <h2 id="manage-stations-heading">Charging stations</h2>
+                    <button type="button" id="add-station-btn">Add Station</button>
+                </div>
+                <div id="station-list" class="item-grid"></div>
+            </section>
+
+            <section id="manage-users" class="panel" data-admin-view="manage-users" hidden aria-labelledby="manage-users-heading">
+                <div class="section-heading">
+                    <h2 id="manage-users-heading">Driver accounts</h2>
+                </div>
+                <div id="user-list" class="item-grid"></div>
+            </section>
+        </main>
+    </div>
+
+    <dialog id="station-dialog" aria-labelledby="station-form-title">
+        <form id="station-form" class="dialog-form">
+            <div class="section-heading">
+                <h2 id="station-form-title">Add Station</h2>
+                <button type="button" class="secondary" data-close>Close</button>
+            </div>
+            <label>Station name <input id="station-name" maxlength="100" required></label>
+            <label>Latitude <input id="station-latitude" type="number" min="-90" max="90" step="any" required></label>
+            <label>Longitude <input id="station-longitude" type="number" min="-180" max="180" step="any" required></label>
+            <p class="notice error" role="alert"></p>
+            <button type="submit">Save Station</button>
+        </form>
+    </dialog>
+
+    <dialog id="charger-dialog" aria-labelledby="charger-form-title">
+        <form id="charger-form" class="dialog-form">
+            <div class="section-heading">
+                <h2 id="charger-form-title">Add Charger</h2>
+                <button type="button" class="secondary" data-close>Close</button>
+            </div>
+            <p id="charger-station" class="muted"></p>
+            <label>Charger ID <input id="charger-id" maxlength="60" pattern="[A-Za-z0-9_\-]+" required></label>
+            <label>Connector
+                <select id="charger-connector">
+                    <option>Type 2</option>
+                    <option>CCS2</option>
+                    <option>CHAdeMO</option>
+                    <option>Type 1</option>
+                    <option>NACS</option>
+                </select>
+            </label>
+            <label>Charging type <select id="charger-type"><option>AC</option><option>DC</option></select></label>
+            <label>Price (SAR/kWh) <input id="charger-price" type="number" min="0" max="1000" step="0.01" required></label>
+            <label>Physical status
+                <select id="charger-status">
+                    <option>Available</option>
+                    <option>Occupied</option>
+                    <option>Out of Service</option>
+                </select>
+            </label>
+            <p class="notice error" role="alert"></p>
+            <button type="submit">Save Charger</button>
+        </form>
+    </dialog>
+
+    <script>
+    (() => {
+        const layout = document.getElementById("admin-layout");
+        const heading = layout.querySelector(".page-header h1");
+        const links = layout.querySelectorAll('nav a[href^="#"]');
+        const panels = layout.querySelectorAll("[data-admin-view]");
+        const titles = {
+            overview: "Overview & Reports",
+            "manage-stations": "Station Management",
+            "manage-users": "User Management"
+        };
+
+        function showView(event) {
+            const route = location.hash.slice(1);
+            const view = Object.hasOwn(titles, route) ? route : "overview";
+
+            for (const panel of panels) panel.hidden = panel.dataset.adminView !== view;
+            heading.textContent = titles[view];
+            document.title = "ChargeSpot | " + titles[view];
+
+            for (const link of links) {
+                const active = link.hash === "#" + view;
+                if (active) link.setAttribute("aria-current", "page");
+                else link.removeAttribute("aria-current");
+                link.style.backgroundColor = active ? "var(--accent)" : "";
+                link.style.color = active ? "var(--ink)" : "";
+            }
+
+            if (event && !layout.hidden) {
+                heading.focus({ preventScroll: true });
+                requestAnimationFrame(() => window.scrollTo(0, 0));
+            }
+        }
+
+        window.addEventListener("hashchange", showView);
+        showView();
+    })();
+    </script>
+</body>
+</html>
