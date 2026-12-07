@@ -114,6 +114,7 @@ function unsubscribe() {
     locationPoint = null;
     userMarker?.remove();
     userMarker = null;
+    $("filter-name").value = "";
     $("filter-distance").value = "";
     $("filter-distance").disabled = true;
     $("profile-status").textContent = "";
@@ -289,10 +290,12 @@ function distanceTo(coords) {
 }
 
 function matchingStations() {
+    const name = $("filter-name").value.trim().toLowerCase();
     const filters = ["connector", "status", "price", "distance"].map(name => $("filter-" + name).value);
     const [connector, status, price, distance] = filters;
     const now = Date.now();
-    return [...stations.values()].filter(station => !station.archived).flatMap(station => {
+    return [...stations.values()].filter(station => !station.archived
+        && (!name || String(station.name ?? "").toLowerCase().includes(name))).flatMap(station => {
         const km = distanceTo(point(station));
         const ports = (station.chargers || []).filter(port => !port.archived
             && (!connector || port.connector === connector)
@@ -340,9 +343,23 @@ function renderStations() {
     if (openStation) stationMarkers.get(openStation)?.openPopup();
     if (!matches.length) list.append(node("p", "No stations match your filters.", "muted"));
     if ($("app-status").textContent === "Loading stations…") $("app-status").textContent = "";
+    return matches;
 }
 
-for (const name of ["connector", "status", "price", "distance"]) $("filter-" + name).onchange = renderStations;
+function applyStationFilters() {
+    const matches = renderStations();
+    if (!map || !matches?.length) return;
+    const locations = matches.map(({ station }) => point(station)).filter(Boolean);
+    if (locations.length) map.fitBounds(locations, { padding: [24, 24], maxZoom: 15 });
+}
+
+$("filter-name").oninput = applyStationFilters;
+for (const name of ["connector", "status", "price", "distance"]) {
+    $("filter-" + name).onchange = () => {
+        if ($("filter-name").value.trim()) applyStationFilters();
+        else renderStations();
+    };
+}
 $("find-nearest-btn").onclick = () => {
     const locate = $("find-nearest-btn");
     if (!navigator.geolocation) {
